@@ -1,0 +1,838 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTs(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ADMIN RBAC HELPERS (TRUSTED SERVER-MANAGED CUSTOM CLAIMS ONLY) ---
+    function adminRole() {
+      return isSignedIn() && ('admin' in request.auth.token) && request.auth.token.admin == true && ('role' in request.auth.token)
+        ? request.auth.token.role
+        : (isSignedIn() && ('adminRole' in request.auth.token) ? request.auth.token.adminRole : '');
+    }
+
+    function isSuperAdmin() {
+      return adminRole() == 'super_admin';
+    }
+
+    function isContentManager() {
+      return adminRole() == 'content_manager';
+    }
+
+    function isModerator() {
+      return adminRole() == 'moderator';
+    }
+
+    function isAnalyticsViewer() {
+      return adminRole() == 'analytics_viewer';
+    }
+
+    function isAnyAdmin() {
+      return adminRole() in ['super_admin', 'content_manager', 'moderator', 'analytics_viewer'];
+    }
+
+    function canManageContent() {
+      return adminRole() in ['super_admin', 'content_manager'];
+    }
+
+    function canModerate() {
+      return adminRole() in ['super_admin', 'moderator'];
+    }
+
+    function canViewAnalytics() {
+      return adminRole() in ['super_admin', 'analytics_viewer'];
+    }
+
+    // --- STUDENT VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 40 &&
+             data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 32 &&
+             data.academicLevel is string && data.academicLevel.size() <= 50 &&
+             data.targetExam is string && data.targetExam.size() <= 30 &&
+             data.subjects is list && data.subjects.size() <= 6 && (data.subjects.size() == 0 || data.subjects[0] is string) &&
+             data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 5 && data.dailyGoalMinutes <= 300 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+             data.level is int && data.level >= 1 && data.level <= 1000 &&
+             data.rank is string && data.rank.size() <= 30 &&
+             (!('totalQuizzes' in data) || (data.totalQuizzes is int && data.totalQuizzes >= 0)) &&
+             (!('totalBattles' in data) || (data.totalBattles is int && data.totalBattles >= 0)) &&
+             (!('wins' in data) || (data.wins is int && data.wins >= 0)) &&
+             (!('bestScorePct' in data) || (data.bestScorePct is int && data.bestScorePct >= 0 && data.bestScorePct <= 100)) &&
+             (!('totalCorrect' in data) || (data.totalCorrect is int && data.totalCorrect >= 0)) &&
+             (!('totalAttempted' in data) || (data.totalAttempted is int && data.totalAttempted >= 0)) &&
+             (!('studyMinutesToday' in data) || (data.studyMinutesToday is int && data.studyMinutesToday >= 0 && data.studyMinutesToday <= 1440)) &&
+             (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0)) &&
+             (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+             (!('publicLeaderboard' in data) || data.publicLeaderboard is bool) &&
+             (!('darkTheme' in data) || data.darkTheme is bool) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             (!('reducedMotion' in data) || data.reducedMotion is bool) &&
+             (!('suspendedFlag' in data) || data.suspendedFlag is bool) &&
+             (!('suspensionReason' in data) || (data.suspensionReason is string && data.suspensionReason.size() <= 300)) &&
+             (!('unlockedAchievements' in data) || (data.unlockedAchievements is list && data.unlockedAchievements.size() <= 30 && (data.unlockedAchievements.size() == 0 || data.unlockedAchievements[0] is string))) &&
+             (!('selectedExams' in data) || (data.selectedExams is list && data.selectedExams.size() <= 8 && (data.selectedExams.size() == 0 || data.selectedExams[0] is string)));
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.username is string && data.username.size() >= 1 && data.username.size() <= 40 &&
+             data.avatarId is string && data.avatarId.size() <= 32 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+             data.level is int && data.level >= 1 && data.level <= 1000 &&
+             data.rank is string && data.rank.size() <= 30 &&
+             data.wins is int && data.wins >= 0 &&
+             data.totalQuizzes is int && data.totalQuizzes >= 0 &&
+             isValidTs(data.updatedAt);
+    }
+
+    function isValidQuizAttempt(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.quizTitle is string && data.quizTitle.size() <= 160 &&
+             data.subjectId is string && data.subjectId.size() <= 40 &&
+             (!('chapterId' in data) || (data.chapterId is string && data.chapterId.size() <= 100)) &&
+             data.chapterTitle is string && data.chapterTitle.size() <= 120 &&
+             (!('mode' in data) || (data.mode is string && data.mode.size() <= 30)) &&
+             (!('difficulty' in data) || (data.difficulty is string && data.difficulty.size() <= 30)) &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100 &&
+             (!('attemptedCount' in data) || (data.attemptedCount is int && data.attemptedCount >= 0 && data.attemptedCount <= 100)) &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100 &&
+             (!('incorrectCount' in data) || (data.incorrectCount is int && data.incorrectCount >= 0 && data.incorrectCount <= 100)) &&
+             (!('skippedCount' in data) || (data.skippedCount is int && data.skippedCount >= 0 && data.skippedCount <= 100)) &&
+             data.accuracyPct is int && data.accuracyPct >= 0 && data.accuracyPct <= 100 &&
+             (!('totalTimeSeconds' in data) || (data.totalTimeSeconds is int && data.totalTimeSeconds >= 0 && data.totalTimeSeconds <= 36000)) &&
+             (!('avgTimeSeconds' in data) || (data.avgTimeSeconds is int && data.avgTimeSeconds >= 0 && data.avgTimeSeconds <= 3600)) &&
+             data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 1000 &&
+             (!('personalBest' in data) || data.personalBest is bool);
+    }
+
+    function isValidSavedQuestion(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.questionKey is string && data.questionKey.size() >= 1 && data.questionKey.size() <= 128 &&
+             data.subjectId is string && data.subjectId.size() <= 40 &&
+             (!('chapterTitle' in data) || (data.chapterTitle is string && data.chapterTitle.size() <= 120)) &&
+             (!('topic' in data) || (data.topic is string && data.topic.size() <= 120)) &&
+             (!('difficulty' in data) || (data.difficulty is string && data.difficulty.size() <= 30)) &&
+             data.questionText is string && data.questionText.size() >= 1 && data.questionText.size() <= 1200 &&
+             data.options is list && data.options.size() == 4 && data.options[0] is string &&
+             data.correctAnswerIndex is int && data.correctAnswerIndex >= 0 && data.correctAnswerIndex <= 3 &&
+             (!('explanation' in data) || (data.explanation is string && data.explanation.size() <= 2000)) &&
+             (!('formula' in data) || (data.formula is string && data.formula.size() <= 300));
+    }
+
+    function isValidTopicPerformance(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.topicName is string && data.topicName.size() >= 1 && data.topicName.size() <= 120 &&
+             data.subjectId is string && data.subjectId.size() <= 40 &&
+             (!('chapterTitle' in data) || (data.chapterTitle is string && data.chapterTitle.size() <= 120)) &&
+             data.attemptedCount is int && data.attemptedCount >= 0 &&
+             data.correctCount is int && data.correctCount >= 0 &&
+             data.accuracyPct is int && data.accuracyPct >= 0 && data.accuracyPct <= 100 &&
+             (!('previousAccuracyPct' in data) || (data.previousAccuracyPct is int && data.previousAccuracyPct >= 0 && data.previousAccuracyPct <= 100)) &&
+             (!('avgTimeSeconds' in data) || (data.avgTimeSeconds is int && data.avgTimeSeconds >= 0 && data.avgTimeSeconds <= 3600));
+    }
+
+    function isValidAiQuiz(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.subject is string && data.subject.size() <= 50 &&
+             (!('chapter' in data) || (data.chapter is string && data.chapter.size() <= 120)) &&
+             (!('difficulty' in data) || (data.difficulty is string && data.difficulty.size() <= 30)) &&
+             (!('targetExam' in data) || (data.targetExam is string && data.targetExam.size() <= 30)) &&
+             (!('language' in data) || (data.language is string && data.language.size() <= 30)) &&
+             (!('timePerQuestionSec' in data) || (data.timePerQuestionSec is int && data.timePerQuestionSec >= 0 && data.timePerQuestionSec <= 300)) &&
+             data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 30 &&
+             (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 200)) &&
+             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30;
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+             (!('type' in data) || (data.type is string && data.type.size() <= 30)) &&
+             data.readFlag is bool;
+    }
+
+    function isValidReport(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 1000;
+    }
+
+    function isValidBattleRoom(data) {
+      return data.roomCode is string && data.roomCode.size() == 6 &&
+             data.inviteToken is string && data.inviteToken.size() >= 6 && data.inviteToken.size() <= 64 &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
+             data.hostAvatar is string && data.hostAvatar.size() <= 32 &&
+             (!('guestId' in data) || (data.guestId is string && data.guestId.size() <= 128)) &&
+             (!('guestName' in data) || (data.guestName is string && data.guestName.size() <= 40)) &&
+             (!('guestAvatar' in data) || (data.guestAvatar is string && data.guestAvatar.size() <= 32)) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 && data.memberUids[0] is string &&
+             data.status in ['WAITING', 'COUNTDOWN', 'IN_PROGRESS', 'FINISHED', 'CANCELLED'] &&
+             data.subjectId is string && data.subjectId.size() <= 40 &&
+             (!('chapterId' in data) || (data.chapterId is string && data.chapterId.size() <= 100)) &&
+             (!('chapterTitle' in data) || (data.chapterTitle is string && data.chapterTitle.size() <= 120)) &&
+             (!('difficulty' in data) || (data.difficulty is string && data.difficulty.size() <= 30)) &&
+             data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 30 &&
+             data.timePerQuestionSec is int && data.timePerQuestionSec >= 10 && data.timePerQuestionSec <= 180 &&
+             (!('currentQuestionIndex' in data) || (data.currentQuestionIndex is int && data.currentQuestionIndex >= 0 && data.currentQuestionIndex <= 30)) &&
+             (!('hostReady' in data) || data.hostReady is bool) &&
+             (!('guestReady' in data) || data.guestReady is bool) &&
+             (!('hostScore' in data) || (data.hostScore is int && data.hostScore >= 0 && data.hostScore <= 10000)) &&
+             (!('guestScore' in data) || (data.guestScore is int && data.guestScore >= 0 && data.guestScore <= 10000)) &&
+             (!('hostCorrect' in data) || (data.hostCorrect is int && data.hostCorrect >= 0 && data.hostCorrect <= 30)) &&
+             (!('guestCorrect' in data) || (data.guestCorrect is int && data.guestCorrect >= 0 && data.guestCorrect <= 30)) &&
+             (!('hostAnsweredIndex' in data) || (data.hostAnsweredIndex is int && data.hostAnsweredIndex >= -1 && data.hostAnsweredIndex <= 30)) &&
+             (!('guestAnsweredIndex' in data) || (data.guestAnsweredIndex is int && data.guestAnsweredIndex >= -1 && data.guestAnsweredIndex <= 30)) &&
+             (!('hostTotalTimeMs' in data) || (data.hostTotalTimeMs is int && data.hostTotalTimeMs >= 0)) &&
+             (!('guestTotalTimeMs' in data) || (data.guestTotalTimeMs is int && data.guestTotalTimeMs >= 0)) &&
+             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30 &&
+             (!('winnerId' in data) || (data.winnerId is string && data.winnerId.size() <= 128)) &&
+             (!('questionStartedAt' in data) || data.questionStartedAt == null || data.questionStartedAt is timestamp);
+    }
+
+    // --- ADMIN VALIDATION HELPERS ---
+    function isValidAdminAuditLog(data) {
+      return data.adminId is string && data.adminId == request.auth.uid &&
+             data.adminRole is string && data.adminRole == adminRole() &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+             data.module is string && data.module.size() >= 1 && data.module.size() <= 60 &&
+             (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 160)) &&
+             (!('reason' in data) || (data.reason is string && data.reason.size() <= 500)) &&
+             data.status in ['SUCCESS', 'REJECTED', 'FAILED'] &&
+             (!('changesSummary' in data) || (data.changesSummary is string && data.changesSummary.size() <= 1000)) &&
+             isValidTs(data.createdAt);
+    }
+
+    function isValidAdminQuestion(data) {
+      return data.questionText is string && data.questionText.size() >= 5 && data.questionText.size() <= 2000 &&
+             data.exam is string && data.exam.size() >= 1 && data.exam.size() <= 40 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 50 &&
+             data.chapter is string && data.chapter.size() >= 1 && data.chapter.size() <= 120 &&
+             data.difficulty in ['EASY', 'MEDIUM', 'HARD'] &&
+             data.questionType in ['SINGLE_MCQ', 'MULTI_MCQ', 'NUMERICAL', 'ASSERTION_REASON', 'SHORT_ANSWER', 'LONG_ANSWER', 'MATCH'] &&
+             data.reviewStatus in ['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED'] &&
+             data.publicationStatus in ['DRAFT', 'PUBLISHED', 'ARCHIVED'] &&
+             (!('publishedFlag' in data) || data.publishedFlag is bool) &&
+             (!('correctAnswer' in data) || (data.correctAnswer is string && data.correctAnswer.size() <= 500)) &&
+             (!('explanation' in data) || (data.explanation is string && data.explanation.size() <= 4000)) &&
+             isValidTs(data.updatedAt);
+    }
+
+    function isValidFeatureFlag(data) {
+      return data.featureKey is string && data.featureKey.size() >= 1 && data.featureKey.size() <= 64 &&
+             data.featureName is string && data.featureName.size() >= 1 && data.featureName.size() <= 100 &&
+             data.enabledFlag is bool &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+             (!('unavailableMessage' in data) || (data.unavailableMessage is string && data.unavailableMessage.size() <= 300)) &&
+             (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+             isValidTs(data.updatedAt);
+    }
+
+    // --- USER PROFILE & PRIVATE SUBCOLLECTIONS ---
+    // Note: Admins may read top-level student profile metadata & moderate username/suspension only.
+    // Private student AI chats, personal PDFs, saved questions, and preferences remain strictly owner-only.
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAnyAdmin());
+      allow list: if isOwner(userId) || isAnyAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'avatarId', 'academicLevel', 'targetExam', 'subjects', 'dailyGoalMinutes', 'xp', 'level', 'rank', 'createdAt', 'updatedAt']) &&
+                       isValidTs(incoming().createdAt) &&
+                       isValidTs(incoming().updatedAt) &&
+                       !('suspendedFlag' in incoming()) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) && (
+                       (
+                         isOwner(userId) &&
+                         isValidUserProfile(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTs(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'username', 'avatarId', 'academicLevel', 'targetExam', 'subjects',
+                           'dailyGoalMinutes', 'xp', 'level', 'rank', 'totalQuizzes', 'totalBattles',
+                           'wins', 'bestScorePct', 'totalCorrect', 'totalAttempted',
+                           'studyMinutesToday', 'streakDays', 'onboardingCompleted',
+                           'publicLeaderboard', 'darkTheme', 'notificationsEnabled',
+                           'reducedMotion', 'unlockedAchievements', 'selectedExams', 'updatedAt'
+                         ])
+                       ) ||
+                       (
+                         canModerate() &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTs(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'username', 'suspendedFlag', 'suspensionReason', 'updatedAt'
+                         ])
+                       )
+                     );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /quizAttempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isSuperAdmin() || isAnalyticsViewer());
+        allow list: if isOwner(userId) || isSuperAdmin() || isAnalyticsViewer();
+        allow create: if isValidId(userId) && isValidId(attemptId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTs(incoming().createdAt) &&
+                         isValidTs(incoming().updatedAt) &&
+                         isValidQuizAttempt(incoming());
+        allow update: if isValidId(userId) && isValidId(attemptId) && isOwner(userId) &&
+                         isValidQuizAttempt(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+      }
+
+      match /savedQuestions/{questionId} {
+        allow get: if isValidId(userId) && isValidId(questionId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(questionId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTs(incoming().createdAt) &&
+                         isValidTs(incoming().updatedAt) &&
+                         isValidSavedQuestion(incoming());
+        allow update: if isValidId(userId) && isValidId(questionId) && isOwner(userId) &&
+                         isValidSavedQuestion(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(questionId) && isOwner(userId);
+      }
+
+      match /topicPerformance/{topicKey} {
+        allow get: if isValidId(userId) && isValidId(topicKey) && (isOwner(userId) || isSuperAdmin() || isAnalyticsViewer());
+        allow list: if isOwner(userId) || isSuperAdmin() || isAnalyticsViewer();
+        allow create: if isValidId(userId) && isValidId(topicKey) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTs(incoming().createdAt) &&
+                         isValidTs(incoming().updatedAt) &&
+                         isValidTopicPerformance(incoming());
+        allow update: if isValidId(userId) && isValidId(topicKey) && isOwner(userId) &&
+                         isValidTopicPerformance(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(topicKey) && isOwner(userId);
+      }
+
+      match /aiQuizzes/{quizId} {
+        allow get: if isValidId(userId) && isValidId(quizId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(quizId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTs(incoming().createdAt) &&
+                         isValidTs(incoming().updatedAt) &&
+                         isValidAiQuiz(incoming());
+        allow update: if isValidId(userId) && isValidId(quizId) && isOwner(userId) &&
+                         isValidAiQuiz(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(quizId) && isOwner(userId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(notificationId) && (
+                         (isOwner(userId) && incoming().userId == request.auth.uid) ||
+                         (canModerate() && incoming().userId == userId)
+                       ) &&
+                       isValidTs(incoming().createdAt) &&
+                       isValidNotification(incoming());
+        allow update: if isValidId(userId) && isValidId(notificationId) && isOwner(userId) &&
+                         isValidNotification(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+      }
+
+      match /reports/{reportId} {
+        allow get: if isValidId(userId) && isValidId(reportId) && (isOwner(userId) || canModerate());
+        allow list: if isOwner(userId) || canModerate();
+        allow create: if isValidId(userId) && isValidId(reportId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTs(incoming().createdAt) &&
+                         isValidReport(incoming());
+        allow delete: if isValidId(userId) && isValidId(reportId) && isOwner(userId);
+      }
+
+      // --- VERSION 2.0 PRIVATE SUBCOLLECTIONS (STRICTLY OWNER-ONLY; NO ADMIN ACCESS TO PRIVATE AI CHATS) ---
+      match /aiConversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(conversationId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().title is string && incoming().title.size() <= 100 &&
+                         isValidTs(incoming().createdAt) && isValidTs(incoming().updatedAt);
+        allow update: if isValidId(userId) && isValidId(conversationId) && isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isOwner(userId);
+          allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().content is string && incoming().content.size() <= 8000 &&
+                           incoming().role in ['user', 'assistant'] &&
+                           isValidTs(incoming().createdAt);
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      match /mistakeNotebook/{mistakeId} {
+        allow get: if isValidId(userId) && isValidId(mistakeId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(mistakeId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().questionText is string && incoming().questionText.size() <= 1200 &&
+                         incoming().correctAnswerIndex is int && incoming().correctAnswerIndex >= 0 && incoming().correctAnswerIndex <= 3 &&
+                         isValidTs(incoming().createdAt) && isValidTs(incoming().updatedAt);
+        allow update: if isValidId(userId) && isValidId(mistakeId) && isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(mistakeId) && isOwner(userId);
+      }
+
+      match /flashcardDecks/{deckId} {
+        allow get: if isValidId(userId) && isValidId(deckId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(deckId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().title is string && incoming().title.size() <= 100 &&
+                         isValidTs(incoming().createdAt) && isValidTs(incoming().updatedAt);
+        allow update: if isValidId(userId) && isValidId(deckId) && isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(deckId) && isOwner(userId);
+
+        match /cards/{cardId} {
+          allow get: if isValidId(userId) && isValidId(deckId) && isValidId(cardId) && isOwner(userId);
+          allow list: if isOwner(userId);
+          allow create: if isValidId(userId) && isValidId(deckId) && isValidId(cardId) && isOwner(userId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().frontText is string && incoming().frontText.size() <= 600 &&
+                           incoming().backText is string && incoming().backText.size() <= 1200 &&
+                           isValidTs(incoming().createdAt) && isValidTs(incoming().updatedAt);
+          allow update: if isValidId(userId) && isValidId(deckId) && isValidId(cardId) && isOwner(userId) &&
+                           incoming().userId == existing().userId &&
+                           isValidTs(incoming().updatedAt);
+          allow delete: if isValidId(userId) && isValidId(deckId) && isValidId(cardId) && isOwner(userId);
+        }
+      }
+
+      match /revisionPlans/{planId} {
+        allow get: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(planId) && isOwner(userId) &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().dailyMinutes is int && incoming().dailyMinutes >= 30 && incoming().dailyMinutes <= 300 &&
+                                 isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+      }
+
+      match /revisionTasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(taskId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().chapterTitle is string && incoming().chapterTitle.size() <= 140 &&
+                         isValidTs(incoming().createdAt) && isValidTs(incoming().updatedAt);
+        allow update: if isValidId(userId) && isValidId(taskId) && isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+      }
+
+      match /mockTestAttempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isSuperAdmin() || isAnalyticsViewer());
+        allow list: if isOwner(userId) || isSuperAdmin() || isAnalyticsViewer();
+        allow create: if isValidId(userId) && isValidId(attemptId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().totalQuestions is int && incoming().totalQuestions >= 1 &&
+                         isValidTs(incoming().createdAt);
+        allow delete: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+      }
+
+      match /notificationPreferences/{prefId} {
+        allow get: if isValidId(userId) && isValidId(prefId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(prefId) && isOwner(userId) &&
+                                 incoming().userId == request.auth.uid &&
+                                 isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(prefId) && isOwner(userId);
+      }
+
+      match /usageLimits/{limitId} {
+        allow get: if isValidId(userId) && isValidId(limitId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(limitId) && isOwner(userId) &&
+                                 incoming().userId == request.auth.uid &&
+                                 isValidTs(incoming().updatedAt);
+        allow delete: if isValidId(userId) && isValidId(limitId) && isOwner(userId);
+      }
+    }
+
+    // --- SERVER-VERIFIED SUBSCRIPTIONS (STUDENT READ-ONLY; SUPER ADMIN READ + COMP GRANTS ONLY) ---
+    match /subscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin() || isAnalyticsViewer());
+      allow list: if isSuperAdmin() || isAnalyticsViewer();
+      // Paid memberships must only be updated by trusted server webhooks; Super Admin can grant explicitly tracked comp access
+      allow create, update: if isValidId(userId) && isSuperAdmin() &&
+                               incoming().userId == userId &&
+                               incoming().plan in ['FREE', 'PRO'] &&
+                               incoming().status in ['ACTIVE', 'EXPIRED', 'CANCELLED', 'COMP_ACTIVE'] &&
+                               incoming().complimentaryFlag == true &&
+                               incoming().compReason is string && incoming().compReason.size() >= 3 &&
+                               incoming().renewalDateMillis is int &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // --- OPTED-IN PUBLIC LEADERBOARD (NO PII) ---
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'avatarId', 'xp', 'level', 'rank', 'wins', 'totalQuizzes', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'avatarId', 'xp', 'level', 'rank', 'wins', 'totalQuizzes', 'updatedAt']) &&
+                       isValidLeaderboardEntry(incoming());
+      allow update: if isValidId(userId) && (
+                       (
+                         isOwner(userId) &&
+                         isValidLeaderboardEntry(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarId', 'xp', 'level', 'rank', 'wins', 'totalQuizzes', 'updatedAt'])
+                       ) ||
+                       (
+                         canModerate() &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt']) &&
+                         isValidTs(incoming().updatedAt)
+                       )
+                     );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+    }
+
+    // --- PRIVATE 1v1 MULTIPLAYER BATTLE ROOMS ---
+    match /battleRooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && (
+        request.auth.uid in resource.data.memberUids ||
+        resource.data.status == 'WAITING' ||
+        canModerate() ||
+        isAnalyticsViewer()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'WAITING' &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       isValidTs(incoming().createdAt) &&
+                       isValidTs(incoming().updatedAt) &&
+                       isValidBattleRoom(incoming());
+
+      allow update: if isSignedIn() && isValidId(roomId) && (
+                       (
+                         isValidBattleRoom(incoming()) &&
+                         existing().status != 'FINISHED' &&
+                         existing().status != 'CANCELLED' &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().hostId == existing().hostId &&
+                         incoming().roomCode == existing().roomCode &&
+                         incoming().questions == existing().questions &&
+                         isValidTs(incoming().updatedAt) && (
+                           (
+                             existing().status == 'WAITING' &&
+                             (!('guestId' in existing()) || existing().guestId == '') &&
+                             incoming().guestId == request.auth.uid &&
+                             incoming().memberUids.size() == 2 &&
+                             existing().hostId in incoming().memberUids &&
+                             request.auth.uid in incoming().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['guestId', 'guestName', 'guestAvatar', 'memberUids', 'updatedAt'])
+                           ) ||
+                           (
+                             request.auth.uid in existing().memberUids &&
+                             incoming().memberUids == existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'currentQuestionIndex', 'hostReady', 'guestReady',
+                               'hostScore', 'guestScore', 'hostCorrect', 'guestCorrect',
+                               'hostAnsweredIndex', 'guestAnsweredIndex', 'hostTotalTimeMs',
+                               'guestTotalTimeMs', 'winnerId', 'questionStartedAt', 'updatedAt'
+                             ])
+                           )
+                         )
+                       ) ||
+                       // Moderators/Super Admins can close abandoned rooms without altering scores
+                       (
+                         canModerate() &&
+                         incoming().status == 'CANCELLED' &&
+                         incoming().hostScore == existing().hostScore &&
+                         incoming().guestScore == existing().guestScore &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                         isValidTs(incoming().updatedAt)
+                       )
+                     );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       existing().hostId == request.auth.uid &&
+                       existing().status == 'WAITING';
+    }
+
+    // --- STUDYARENA ADMIN COLLECTIONS (ZERO-TRUST RBAC) ---
+
+    // Admin directory profiles (read by any admin; client CANNOT self-assign roles)
+    match /adminProfiles/{adminId} {
+      allow get: if isValidId(adminId) && (isAnyAdmin() || isOwner(adminId));
+      allow list: if isAnyAdmin();
+      // Only trusted Admin SDK can assign/change adminRole; Super Admin may update display name/status metadata only
+      allow create: if false;
+      allow update: if isValidId(adminId) && isSuperAdmin() &&
+                       incoming().adminRole == existing().adminRole &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'notes', 'updatedAt']) &&
+                       isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Append-only audit logs (NO client update or delete)
+    match /adminActivityLogs/{logId} {
+      allow get, list: if isSuperAdmin() || isAnalyticsViewer();
+      allow create: if isValidId(logId) && isAnyAdmin() && isValidAdminAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // Curated Exam / Subject / Chapter hierarchy
+    match /examConfigurations/{examId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(examId) && canManageContent() &&
+                               incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80 &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Curated Question Bank (students only see PUBLISHED; drafts & answers protected)
+    match /questionBank/{questionId} {
+      allow get, list: if canManageContent() || canModerate() || isAnalyticsViewer() ||
+                          (isSignedIn() && resource.data.publicationStatus == 'PUBLISHED');
+      allow create: if isValidId(questionId) && canManageContent() &&
+                       isValidAdminQuestion(incoming()) &&
+                       isValidTs(incoming().createdAt);
+      allow update: if isValidId(questionId) && canManageContent() &&
+                       isValidAdminQuestion(incoming());
+      allow delete: if false;
+    }
+
+    // Question review history & AI generation review queue
+    match /questionReviews/{reviewId} {
+      allow get, list: if canManageContent() || canModerate();
+      allow create, update: if isValidId(reviewId) && (canManageContent() || canModerate()) &&
+                               incoming().reviewerUid == request.auth.uid &&
+                               incoming().decision in ['PENDING', 'APPROVED', 'REJECTED', 'CHANGES_REQUESTED'] &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Bulk question import jobs & rejected row summaries
+    match /questionImports/{importId} {
+      allow get, list: if canManageContent();
+      allow create, update: if isValidId(importId) && canManageContent() &&
+                               incoming().uploadedByUid == request.auth.uid &&
+                               isValidTs(incoming().createdAt);
+      allow delete: if false;
+    }
+
+    // PDF Question Import System (STRICTLY ADMIN / CONTENT MANAGER ONLY; students denied)
+    match /pdfImports/{importId} {
+      allow get, list: if canManageContent();
+      allow create: if isValidId(importId) && canManageContent() &&
+                       incoming().uploadedByUid == request.auth.uid &&
+                       incoming().fileName is string && incoming().fileName.size() >= 1 && incoming().fileName.size() <= 200 &&
+                       isValidTs(incoming().createdAt) &&
+                       isValidTs(incoming().updatedAt);
+      allow update: if isValidId(importId) && canManageContent() &&
+                       isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    match /pdfImportJobs/{jobId} {
+      allow get, list: if canManageContent();
+      allow create, update: if isValidId(jobId) && canManageContent() &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    match /extractedQuestions/{questionId} {
+      allow get, list: if canManageContent();
+      allow create, update: if isValidId(questionId) && canManageContent() &&
+                               incoming().importId is string && incoming().importId.size() >= 1 && incoming().importId.size() <= 128 &&
+                               incoming().reviewStatus in ['pending', 'approved', 'rejected'] &&
+                               incoming().publicationStatus in ['draft', 'published', 'archived'] &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if isValidId(questionId) && canManageContent();
+    }
+
+    // Separate private answer keys (NEVER readable by students prior to submission)
+    match /answerKeys/{keyId} {
+      allow get, list: if canManageContent();
+      allow create, update: if isValidId(keyId) && canManageContent() &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    match /questionAssets/{assetId} {
+      allow get, list: if canManageContent();
+      allow create, update: if isValidId(assetId) && canManageContent() &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    match /questionSources/{sourceId} {
+      allow get, list: if canManageContent();
+      allow create, update: if isValidId(sourceId) && canManageContent() &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Mock test configurations (students read PUBLISHED only)
+    match /mockTestConfigurations/{testId} {
+      allow get, list: if canManageContent() || isAnalyticsViewer() ||
+                          (isSignedIn() && resource.data.status == 'PUBLISHED');
+      allow create, update: if isValidId(testId) && canManageContent() &&
+                               incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 140 &&
+                               incoming().status in ['DRAFT', 'SCHEDULED', 'PUBLISHED', 'COMPLETED', 'ARCHIVED'] &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Subscription plan catalog (signed-in students can read plans; Super Admin edits limits/catalog)
+    match /subscriptionPlans/{planId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(planId) && isSuperAdmin() &&
+                               incoming().planCode is string && incoming().planCode.size() >= 1 && incoming().planCode.size() <= 40 &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Verified payment records (NO client writes allowed; server webhook only)
+    match /paymentRecords/{paymentId} {
+      allow get, list: if isSuperAdmin() || isAnalyticsViewer();
+      allow create, update, delete: if false;
+    }
+
+    // AI usage & estimated cost metrics (no raw student prompts or keys)
+    match /aiUsageMetrics/{metricId} {
+      allow get, list: if isSuperAdmin() || isAnalyticsViewer();
+      allow create, update: if isValidId(metricId) && isSuperAdmin() &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Maintained platform analytics aggregates
+    match /platformAnalytics/{docId} {
+      allow get, list: if isAnyAdmin();
+      allow create, update: if false;
+      allow delete: if false;
+    }
+
+    // Feature flags (signed-in read so student app enforces flags live; Super Admin toggles)
+    match /featureFlags/{flagKey} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(flagKey) && isSuperAdmin() &&
+                               isValidFeatureFlag(incoming());
+      allow delete: if false;
+    }
+
+    // System settings (non-secret public config readable by signed-in; Super Admin writes)
+    match /systemSettings/{settingId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isValidId(settingId) && isSuperAdmin() &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Notification campaigns
+    match /notificationCampaigns/{campaignId} {
+      allow get, list: if isSuperAdmin() || canModerate() || isAnalyticsViewer();
+      allow create, update: if isValidId(campaignId) && (isSuperAdmin() || canModerate()) &&
+                               incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120 &&
+                               incoming().status in ['DRAFT', 'SCHEDULED', 'SENT', 'CANCELLED'] &&
+                               isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Centralized content reports (students can submit; moderators/admins manage)
+    match /contentReports/{reportId} {
+      allow get: if isValidId(reportId) && (canModerate() || canManageContent() || (isSignedIn() && existing().reporterUid == request.auth.uid));
+      allow list: if canModerate() || canManageContent();
+      allow create: if isValidId(reportId) && isSignedIn() &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().description is string && incoming().description.size() >= 1 && incoming().description.size() <= 1000 &&
+                       isValidTs(incoming().createdAt) && isValidTs(incoming().updatedAt);
+      allow update: if isValidId(reportId) && (canModerate() || canManageContent()) &&
+                       incoming().status in ['OPEN', 'UNDER_REVIEW', 'RESOLVED', 'CLOSED'] &&
+                       isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+
+    // Support tickets
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (canModerate() || isSuperAdmin() || (isSignedIn() && existing().reporterUid == request.auth.uid));
+      allow list: if canModerate() || isSuperAdmin();
+      allow create: if isValidId(ticketId) && isSignedIn() &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       isValidTs(incoming().createdAt) && isValidTs(incoming().updatedAt);
+      allow update: if isValidId(ticketId) && (canModerate() || isSuperAdmin()) &&
+                       incoming().status in ['OPEN', 'UNDER_REVIEW', 'RESOLVED', 'CLOSED'] &&
+                       isValidTs(incoming().updatedAt);
+      allow delete: if false;
+    }
+  }
+}

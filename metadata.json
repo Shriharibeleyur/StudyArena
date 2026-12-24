@@ -1,0 +1,6 @@
+{
+  "name": "StudyArena",
+  "description": "AI-powered competitive learning app for KCET exam prep with PDF quiz generation, 1v1 quiz battles, analytics, and gamification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

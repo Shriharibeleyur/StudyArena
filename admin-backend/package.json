@@ -1,0 +1,15 @@
+{
+  "name": "studyarena-admin-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Trusted server-side administrator provisioning script for StudyArena Admin.",
+  "scripts": {
+    "verify": "node provision-admin.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

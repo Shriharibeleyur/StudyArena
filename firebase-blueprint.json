@@ -1,0 +1,567 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student profile, preferences, progress, and gamification stats.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarId": { "type": "string" },
+        "academicLevel": { "type": "string" },
+        "targetExam": { "type": "string" },
+        "selectedExams": { "type": "array" },
+        "subjects": { "type": "array" },
+        "dailyGoalMinutes": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "level": { "type": "integer" },
+        "rank": { "type": "string" },
+        "totalQuizzes": { "type": "integer" },
+        "totalBattles": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "bestScorePct": { "type": "integer" },
+        "totalCorrect": { "type": "integer" },
+        "totalAttempted": { "type": "integer" },
+        "studyMinutesToday": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "onboardingCompleted": { "type": "boolean" },
+        "publicLeaderboard": { "type": "boolean" },
+        "darkTheme": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "reducedMotion": { "type": "boolean" },
+        "unlockedAchievements": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Clients must submit FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "username", "avatarId", "academicLevel", "targetExam", "subjects", "dailyGoalMinutes", "xp", "level", "rank", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public opted-in leaderboard projection without PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarId": { "type": "string" },
+        "xp": { "type": "integer" },
+        "level": { "type": "integer" },
+        "rank": { "type": "string" },
+        "wins": { "type": "integer" },
+        "totalQuizzes": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "avatarId", "xp", "level", "rank", "wins", "totalQuizzes", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Completed practice or timed quiz attempt owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "quizTitle": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "mode": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "totalQuestions": { "type": "integer" },
+        "attemptedCount": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "skippedCount": { "type": "integer" },
+        "accuracyPct": { "type": "integer" },
+        "totalTimeSeconds": { "type": "integer" },
+        "avgTimeSeconds": { "type": "integer" },
+        "xpEarned": { "type": "integer" },
+        "personalBest": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "quizTitle", "subjectId", "chapterTitle", "totalQuestions", "correctCount", "accuracyPct", "xpEarned", "createdAt", "updatedAt"]
+    },
+    "SavedQuestion": {
+      "title": "SavedQuestion",
+      "description": "Bookmarked study question owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "questionKey": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "questionText": { "type": "string" },
+        "options": { "type": "array" },
+        "correctAnswerIndex": { "type": "integer" },
+        "explanation": { "type": "string" },
+        "formula": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "questionKey", "subjectId", "questionText", "options", "correctAnswerIndex", "createdAt", "updatedAt"]
+    },
+    "TopicPerformance": {
+      "title": "TopicPerformance",
+      "description": "Per-topic accuracy tracking for weak-topic detection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "topicName": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "attemptedCount": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "accuracyPct": { "type": "integer" },
+        "previousAccuracyPct": { "type": "integer" },
+        "avgTimeSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "topicName", "subjectId", "attemptedCount", "correctCount", "accuracyPct", "createdAt", "updatedAt"]
+    },
+    "AiQuiz": {
+      "title": "AiQuiz",
+      "description": "Privately saved AI-generated quiz derived from uploaded PDF or notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "chapter": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "targetExam": { "type": "string" },
+        "language": { "type": "string" },
+        "timePerQuestionSec": { "type": "integer" },
+        "questionCount": { "type": "integer" },
+        "sourceFileName": { "type": "string" },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "questionCount", "questions", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User notification entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "readFlag", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User-submitted question error or app problem report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "description", "createdAt"]
+    },
+    "BattleRoom": {
+      "title": "BattleRoom",
+      "description": "Private 1v1 real-time quiz battle room synchronized across two authenticated students.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "inviteToken": { "type": "string" },
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostAvatar": { "type": "string" },
+        "guestId": { "type": "string" },
+        "guestName": { "type": "string" },
+        "guestAvatar": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["WAITING", "COUNTDOWN", "IN_PROGRESS", "FINISHED", "CANCELLED"] },
+        "subjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "questionCount": { "type": "integer" },
+        "timePerQuestionSec": { "type": "integer" },
+        "currentQuestionIndex": { "type": "integer" },
+        "hostReady": { "type": "boolean" },
+        "guestReady": { "type": "boolean" },
+        "hostScore": { "type": "integer" },
+        "guestScore": { "type": "integer" },
+        "hostCorrect": { "type": "integer" },
+        "guestCorrect": { "type": "integer" },
+        "hostAnsweredIndex": { "type": "integer" },
+        "guestAnsweredIndex": { "type": "integer" },
+        "hostTotalTimeMs": { "type": "integer" },
+        "guestTotalTimeMs": { "type": "integer" },
+        "questions": { "type": "array" },
+        "winnerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "questionStartedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "inviteToken", "hostId", "hostName", "hostAvatar", "memberUids", "status", "subjectId", "questionCount", "timePerQuestionSec", "questions", "createdAt", "updatedAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "Private StudyArena AI conversation thread owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "targetExam": { "type": "string" },
+        "language": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "lastSnippet": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "targetExam", "language", "createdAt", "updatedAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "Message inside a private StudyArena AI conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string" },
+        "language": { "type": "string" },
+        "sourceType": { "type": "string" },
+        "hasAttachment": { "type": "boolean" },
+        "attachmentLabel": { "type": "string" },
+        "savedFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "conversationId", "role", "content", "createdAt"]
+    },
+    "MistakeRecord": {
+      "title": "MistakeRecord",
+      "description": "Automatically collected wrong answer with mastery streak and personal note.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "questionKey": { "type": "string" },
+        "source": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "questionText": { "type": "string" },
+        "options": { "type": "array" },
+        "studentAnswerIndex": { "type": "integer" },
+        "correctAnswerIndex": { "type": "integer" },
+        "explanation": { "type": "string" },
+        "formula": { "type": "string" },
+        "personalNote": { "type": "string" },
+        "wrongCount": { "type": "integer" },
+        "correctStreak": { "type": "integer" },
+        "masteredFlag": { "type": "boolean" },
+        "nextReviewAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "questionKey", "subjectId", "questionText", "options", "correctAnswerIndex", "createdAt", "updatedAt"]
+    },
+    "FlashcardDeck": {
+      "title": "FlashcardDeck",
+      "description": "User flashcard deck supporting manual and AI-generated cards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "sourceType": { "type": "string" },
+        "totalCards": { "type": "integer" },
+        "masteredCards": { "type": "integer" },
+        "dueCards": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subjectId", "createdAt", "updatedAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Individual flashcard with SM-2-lite spaced repetition metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deckId": { "type": "string" },
+        "cardType": { "type": "string" },
+        "frontText": { "type": "string" },
+        "backText": { "type": "string" },
+        "formula": { "type": "string" },
+        "easeFactor": { "type": "number" },
+        "intervalDays": { "type": "integer" },
+        "repetitions": { "type": "integer" },
+        "nextReviewAtMillis": { "type": "integer" },
+        "masteredFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deckId", "frontText", "backText", "createdAt", "updatedAt"]
+    },
+    "RevisionPlan": {
+      "title": "RevisionPlan",
+      "description": "Personalized exam revision schedule preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetExam": { "type": "string" },
+        "examDateMillis": { "type": "integer" },
+        "dailyMinutes": { "type": "integer" },
+        "breakMinutes": { "type": "integer" },
+        "preferredStartHour": { "type": "integer" },
+        "availableWeekdays": { "type": "array" },
+        "difficultSubjects": { "type": "array" },
+        "completedChapters": { "type": "array" },
+        "activeFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetExam", "dailyMinutes", "createdAt", "updatedAt"]
+    },
+    "RevisionTask": {
+      "title": "RevisionTask",
+      "description": "Scheduled study, revision, mistake review, or break block.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planId": { "type": "string" },
+        "dayKey": { "type": "string" },
+        "startTimeLabel": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "taskType": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "priority": { "type": "string" },
+        "completedFlag": { "type": "boolean" },
+        "manuallyEditedFlag": { "type": "boolean" },
+        "intervalDays": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dayKey", "subjectId", "chapterTitle", "taskType", "durationMinutes", "createdAt", "updatedAt"]
+    },
+    "MockTestAttempt": {
+      "title": "MockTestAttempt",
+      "description": "Scored exam mock test attempt with negative marking and subject breakdown.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "examId": { "type": "string" },
+        "testId": { "type": "string" },
+        "testTitle": { "type": "string" },
+        "category": { "type": "string" },
+        "totalQuestions": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "unattemptedCount": { "type": "integer" },
+        "positiveMarks": { "type": "number" },
+        "negativeMarks": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "maxMarks": { "type": "number" },
+        "accuracyPct": { "type": "integer" },
+        "totalTimeSeconds": { "type": "integer" },
+        "subjectBreakdown": { "type": "object" },
+        "weakChapters": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "examId", "testId", "testTitle", "totalQuestions", "correctCount", "totalMarks", "maxMarks", "createdAt"]
+    },
+    "NotificationPreferences": {
+      "title": "NotificationPreferences",
+      "description": "Opt-in student notification categories and quiet hours.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pushEnabled": { "type": "boolean" },
+        "pausedFlag": { "type": "boolean" },
+        "revisionReminders": { "type": "boolean" },
+        "mockTestAlerts": { "type": "boolean" },
+        "battleChallenges": { "type": "boolean" },
+        "achievementAlerts": { "type": "boolean" },
+        "flashcardsDue": { "type": "boolean" },
+        "dailyStudyReminder": { "type": "boolean" },
+        "promotionalDisabled": { "type": "boolean" },
+        "reminderHour": { "type": "integer" },
+        "reminderMinute": { "type": "integer" },
+        "quietStartHour": { "type": "integer" },
+        "quietEndHour": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "updatedAt"]
+    },
+    "UsageQuota": {
+      "title": "UsageQuota",
+      "description": "Daily and monthly AI usage counters per student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dayKey": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "aiDoubtsToday": { "type": "integer" },
+        "aiQuizzesThisMonth": { "type": "integer" },
+        "aiFlashcardsToday": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dayKey", "monthKey", "updatedAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Read-only server-verified entitlement record (client writes denied).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "plan": { "type": "string", "enum": ["FREE", "PRO"] },
+        "status": { "type": "string" },
+        "billingCycle": { "type": "string" },
+        "renewalDateMillis": { "type": "integer" },
+        "aiQuizzesPerMonthLimit": { "type": "integer" },
+        "aiDoubtsPerDayLimit": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "plan", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Opted-in public leaderboard entries."
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Completed quiz attempts."
+    },
+    "/users/{userId}/savedQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/SavedQuestion" },
+      "description": "Bookmarked questions."
+    },
+    "/users/{userId}/topicPerformance/{topicKey}": {
+      "schema": { "$ref": "#/entities/TopicPerformance" },
+      "description": "Per-topic accuracy stats."
+    },
+    "/users/{userId}/aiQuizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/AiQuiz" },
+      "description": "Private AI-generated quizzes."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User notifications."
+    },
+    "/users/{userId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "User-submitted reports."
+    },
+    "/users/{userId}/aiConversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "Private StudyArena AI conversations."
+    },
+    "/users/{userId}/aiConversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "Private messages within an AI conversation."
+    },
+    "/users/{userId}/mistakeNotebook/{mistakeId}": {
+      "schema": { "$ref": "#/entities/MistakeRecord" },
+      "description": "Auto-collected wrong answers with mastery tracking."
+    },
+    "/users/{userId}/flashcardDecks/{deckId}": {
+      "schema": { "$ref": "#/entities/FlashcardDeck" },
+      "description": "Student flashcard decks."
+    },
+    "/users/{userId}/flashcardDecks/{deckId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "Flashcards with SM-2-lite scheduling."
+    },
+    "/users/{userId}/revisionPlans/{planId}": {
+      "schema": { "$ref": "#/entities/RevisionPlan" },
+      "description": "Personalized exam revision plans."
+    },
+    "/users/{userId}/revisionTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/RevisionTask" },
+      "description": "Scheduled daily revision blocks."
+    },
+    "/users/{userId}/mockTestAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/MockTestAttempt" },
+      "description": "Mock test attempt results with negative marking."
+    },
+    "/users/{userId}/notificationPreferences/{docId}": {
+      "schema": { "$ref": "#/entities/NotificationPreferences" },
+      "description": "Student notification opt-in and quiet hours."
+    },
+    "/users/{userId}/usageLimits/{docId}": {
+      "schema": { "$ref": "#/entities/UsageQuota" },
+      "description": "Daily and monthly AI usage counters."
+    },
+    "/subscriptions/{userId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRecord" },
+      "description": "Read-only server-verified entitlement record."
+    },
+    "/battleRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/BattleRoom" },
+      "description": "Private 1v1 multiplayer battle rooms."
+    },
+    "/adminProfiles/{adminId}": {
+      "description": "Server-provisioned administrator profiles mirroring custom-claim roles."
+    },
+    "/adminActivityLogs/{logId}": {
+      "description": "Append-only audit trail of administrative operations."
+    },
+    "/examConfigurations/{examId}": {
+      "description": "Curated examination, subject, chapter, and topic hierarchy."
+    },
+    "/questionBank/{questionId}": {
+      "description": "Curated admin question bank; students read PUBLISHED items only."
+    },
+    "/questionReviews/{reviewId}": {
+      "description": "Review queue and decision history for AI and manual questions."
+    },
+    "/questionImports/{importId}": {
+      "description": "Bulk question import job logs and rejected row summaries."
+    },
+    "/mockTestConfigurations/{testId}": {
+      "description": "Mock test definitions, schedules, marking rules, and analytics."
+    },
+    "/subscriptionPlans/{planId}": {
+      "description": "Free and StudyArena Pro plan catalog and feature limits."
+    },
+    "/paymentRecords/{paymentId}": {
+      "description": "Server-verified payment records (read-only to authorized roles)."
+    },
+    "/aiUsageMetrics/{metricId}": {
+      "description": "Aggregated AI request counts, latency, tokens, and estimated costs."
+    },
+    "/platformAnalytics/{docId}": {
+      "description": "Maintained aggregate KPI and chart series documents."
+    },
+    "/featureFlags/{flagKey}": {
+      "description": "Live platform feature toggles enforced across app and rules."
+    },
+    "/systemSettings/{settingId}": {
+      "description": "Non-secret platform, quiz, battle, AI, and pricing configuration."
+    },
+    "/notificationCampaigns/{campaignId}": {
+      "description": "Draft, scheduled, and sent announcement campaigns."
+    },
+    "/contentReports/{reportId}": {
+      "description": "Centralized student/question/battle reports inbox."
+    },
+    "/supportTickets/{ticketId}": {
+      "description": "Support feedback and technical issue tickets."
+    }
+  }
+}
